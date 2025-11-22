@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Hypervisor</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+        }
+        .icon {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            background: currentColor;
+            border-radius: 2px;
+            margin-right: 8px;
+        }
+        .icon-lg {
+            width: 40px;
+            height: 40px;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        // Componentes de ícones simples usando Unicode
+        const ServerIcon = ({ size = 20, className = "" }) => 
+            React.createElement('span', { 
+                className: `${className}`, 
+                style: { fontSize: size }
+            }, '🖥️');
+
+        const CpuIcon = ({ size = 20, className = "" }) => 
+            React.createElement('span', { 
+                className: `${className}`, 
+                style: { fontSize: size }
+            }, '⚡');
+
+        const RamIcon = ({ size = 20, className = "" }) => 
+            React.createElement('span', { 
+                className: `${className}`, 
+                style: { fontSize: size }
+            }, '💾');
+
+        const DiskIcon = ({ size = 20, className = "" }) => 
+            React.createElement('span', { 
+                className: `${className}`, 
+                style: { fontSize: size }
+            }, '💿');
+
+        const PlayIcon = ({ size = 20, className = "" }) => 
+            React.createElement('span', { 
+                className: `${className}`, 
+                style: { fontSize: size }
+            }, '▶️');
+
+        const PauseIcon = ({ size = 20, className = "" }) => 
+            React.createElement('span', { 
+                className: `${className}`, 
+                style: { fontSize: size }
+            }, '⏸️');
+
+        const StopIcon = ({ size = 20, className = "" }) => 
+            React.createElement('span', { 
+                className: `${className}`, 
+                style: { fontSize: size }
+            }, '⏹️');
+
+        const TrashIcon = ({ size = 20, className = "" }) => 
+            React.createElement('span', { 
+                className: `${className}`, 
+                style: { fontSize: size }
+            }, '🗑️');
+
+        const PlusIcon = ({ size = 20, className = "" }) => 
+            React.createElement('span', { 
+                className: `${className}`, 
+                style: { fontSize: size }
+            }, '➕');
+
+        const ActivityIcon = ({ size = 20, className = "" }) => 
+            React.createElement('span', { 
+                className: `${className}`, 
+                style: { fontSize: size }
+            }, '📊');
+
+        const AlertIcon = ({ size = 20, className = "" }) => 
+            React.createElement('span', { 
+                className: `${className}`, 
+                style: { fontSize: size }
+            }, '⚠️');
+
+        const HypervisorSimulator = () => {
+            const [hypervisor, setHypervisor] = React.useState({
+                cpuTotal: 8,
+                ramTotal: 32,
+                diskTotal: 500
+            });
+
+            const [vms, setVms] = React.useState([]);
+            const [showCreateModal, setShowCreateModal] = React.useState(false);
+            const [newVM, setNewVM] = React.useState({
+                nome: '',
+                os: 'Linux',
+                cpu: 2,
+                ram: 4,
+                disk: 50
+            });
+            
+            const [isSimulating, setIsSimulating] = React.useState(false);
+            const [notification, setNotification] = React.useState(null);
+            const [showDeleteConfirm, setShowDeleteConfirm] = React.useState(null);
+
+            // Calcular recursos usados
+            const calcularRecursos = () => {
+                const cpuUsado = vms.reduce((acc, vm) => acc + vm.cpu, 0);
+                const ramUsada = vms.reduce((acc, vm) => acc + vm.ram, 0);
+                const diskUsado = vms.reduce((acc, vm) => acc + vm.disk, 0);
+                
+                return { cpuUsado, ramUsada, diskUsado };
+            };
+
+            const recursos = calcularRecursos();
+
+            // Mostrar notificação
+            const showNotification = (message, type = 'error') => {
+                setNotification({ message, type });
+                setTimeout(() => setNotification(null), 3000);
+            };
+
+            // Criar nova VM
+            const criarVM = () => {
+                if (!newVM.nome.trim()) {
+                    showNotification('Nome da VM é obrigatório!');
+                    return;
+                }
+
+                const { cpuUsado, ramUsada, diskUsado } = recursos;
+                
+                if (cpuUsado + newVM.cpu > hypervisor.cpuTotal) {
+                    showNotification('CPU insuficiente!');
+                    return;
+                }
+                if (ramUsada + newVM.ram > hypervisor.ramTotal) {
+                    showNotification('RAM insuficiente!');
+                    return;
+                }
+                if (diskUsado + newVM.disk > hypervisor.diskTotal) {
+                    showNotification('Disco insuficiente!');
+                    return;
+                }
+
+                const vm = {
+                    id: Date.now(),
+                    ...newVM,
+                    status: 'Desligada',
+                    cpuUsage: 0,
+                    ramUsage: 0,
+                    uptime: 0,
+                    processos: []
+                };
+
+                setVms([...vms, vm]);
+                setShowCreateModal(false);
+                setNewVM({ nome: '', os: 'Linux', cpu: 2, ram: 4, disk: 50 });
+                showNotification('VM criada com sucesso!', 'success');
+            };
+
+            // Gerenciar status da VM
+            const toggleVMStatus = (id) => {
+                setVms(vms.map(vm => {
+                    if (vm.id === id) {
+                        if (vm.status === 'Desligada') {
+                            return { ...vm, status: 'Ligada', cpuUsage: 10 + Math.random() * 20, ramUsage: 30 + Math.random() * 30 };
+                        } else if (vm.status === 'Ligada') {
+                            return { ...vm, status: 'Pausada', cpuUsage: 0 };
+                        } else {
+                            return { ...vm, status: 'Ligada', cpuUsage: 10 + Math.random() * 20 };
+                        }
+                    }
+                    return vm;
+                }));
+            };
+
+            const desligarVM = (id) => {
+                setVms(vms.map(vm => 
+                    vm.id === id ? { ...vm, status: 'Desligada', cpuUsage: 0, ramUsage: 0, uptime: 0 } : vm
+                ));
+            };
+
+            const deletarVM = (id) => {
+                setShowDeleteConfirm(id);
+            };
+
+            const confirmarDelecao = () => {
+                setVms(vms.filter(vm => vm.id !== showDeleteConfirm));
+                setShowDeleteConfirm(null);
+                showNotification('VM deletada com sucesso!', 'success');
+            };
+
+            // Simulação de processos
+            React.useEffect(() => {
+                if (!isSimulating) return;
+
+                const interval = setInterval(() => {
+                    setVms(prevVms => prevVms.map(vm => {
+                        if (vm.status === 'Ligada') {
+                            return {
+                                ...vm,
+                                cpuUsage: Math.max(5, Math.min(95, vm.cpuUsage + (Math.random() - 0.5) * 20)),
+                                ramUsage: Math.max(20, Math.min(90, vm.ramUsage + (Math.random() - 0.5) * 10)),
+                                uptime: vm.uptime + 1
+                            };
+                        }
+                        return vm;
+                    }));
+                }, 1000);
+
+                return () => clearInterval(interval);
+            }, [isSimulating]);
+
+            const getOSIcon = (os) => {
+                const icons = {
+                    'Linux': 'LX',
+                    'Windows': 'WIN',
+                    'macOS': 'MAC',
+                    'FreeBSD': 'BSD'
+                };
+                return icons[os] || 'OS';
+            };
+
+            const getStatusColor = (status) => {
+                const colors = {
+                    'Ligada': 'bg-green-500',
+                    'Desligada': 'bg-gray-500',
+                    'Pausada': 'bg-yellow-500'
+                };
+                return colors[status] || 'bg-gray-500';
+            };
+
+            const formatUptime = (seconds) => {
+                const mins = Math.floor(seconds / 60);
+                const secs = seconds % 60;
+                return `${mins}m ${secs}s`;
+            };
+
+            const vmsLigadas = vms.filter(vm => vm.status === 'Ligada');
+            const tempoTotalCPU = vmsLigadas.reduce((acc, vm) => acc + vm.cpu, 0);
+
+            return React.createElement('div', { className: "min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 text-white p-6" },
+                React.createElement('div', { className: "max-w-7xl mx-auto" },
+                    // Header
+                    React.createElement('div', { className: "mb-8" },
+                        React.createElement('h1', { className: "text-4xl font-bold mb-2 flex items-center gap-3" },
+                            React.createElement(ServerIcon, { size: 40, className: "text-purple-400" }),
+                            "Simulador de Hypervisor"
+                        ),
+                        React.createElement('p', { className: "text-gray-300" }, "Visualize e gerencie máquinas virtuais em tempo real")
+                    ),
+
+                    // Status do Hypervisor
+                    React.createElement('div', { className: "bg-slate-800/50 backdrop-blur rounded-xl p-6 mb-6 border border-purple-500/20" },
+                        React.createElement('h2', { className: "text-2xl font-semibold mb-4 flex items-center gap-2" },
+                            React.createElement(ActivityIcon, { className: "text-purple-400" }),
+                            "Recursos do Host Físico"
+                        ),
+                        
+                        React.createElement('div', { className: "grid grid-cols-1 md:grid-cols-3 gap-6" },
+                            // CPU
+                            React.createElement('div', null,
+                                React.createElement('div', { className: "flex items-center justify-between mb-2" },
+                                    React.createElement('span', { className: "flex items-center gap-2" },
+                                        React.createElement(CpuIcon, { className: "text-blue-400" }),
+                                        "CPU"
+                                    ),
+                                    React.createElement('span', { className: "text-sm" }, `${recursos.cpuUsado} / ${hypervisor.cpuTotal} cores`)
+                                ),
+                                React.createElement('div', { className: "w-full bg-slate-700 rounded-full h-4 overflow-hidden" },
+                                    React.createElement('div', { 
+                                        className: "bg-gradient-to-r from-blue-500 to-blue-600 h-full transition-all duration-300",
+                                        style: { width: `${(recursos.cpuUsado / hypervisor.cpuTotal) * 100}%` }
+                                    })
+                                ),
+                                React.createElement('p', { className: "text-xs text-gray-400 mt-1" },
+                                    `${((recursos.cpuUsado / hypervisor.cpuTotal) * 100).toFixed(1)}% alocado`
+                                )
+                            ),
+
+                            // RAM
+                            React.createElement('div', null,
+                                React.createElement('div', { className: "flex items-center justify-between mb-2" },
+                                    React.createElement('span', { className: "flex items-center gap-2" },
+                                        React.createElement(RamIcon, { className: "text-green-400" }),
+                                        "RAM"
+                                    ),
+                                    React.createElement('span', { className: "text-sm" }, `${recursos.ramUsada} / ${hypervisor.ramTotal} GB`)
+                                ),
+                                React.createElement('div', { className: "w-full bg-slate-700 rounded-full h-4 overflow-hidden" },
+                                    React.createElement('div', { 
+                                        className: "bg-gradient-to-r from-green-500 to-green-600 h-full transition-all duration-300",
+                                        style: { width: `${(recursos.ramUsada / hypervisor.ramTotal) * 100}%` }
+                                    })
+                                ),
+                                React.createElement('p', { className: "text-xs text-gray-400 mt-1" },
+                                    `${((recursos.ramUsada / hypervisor.ramTotal) * 100).toFixed(1)}% alocado`
+                                )
+                            ),
+
+                            // Disco
+                            React.createElement('div', null,
+                                React.createElement('div', { className: "flex items-center justify-between mb-2" },
+                                    React.createElement('span', { className: "flex items-center gap-2" },
+                                        React.createElement(DiskIcon, { className: "text-purple-400" }),
+                                        "Disco"
+                                    ),
+                                    React.createElement('span', { className: "text-sm" }, `${recursos.diskUsado} / ${hypervisor.diskTotal} GB`)
+                                ),
+                                React.createElement('div', { className: "w-full bg-slate-700 rounded-full h-4 overflow-hidden" },
+                                    React.createElement('div', { 
+                                        className: "bg-gradient-to-r from-purple-500 to-purple-600 h-full transition-all duration-300",
+                                        style: { width: `${(recursos.diskUsado / hypervisor.diskTotal) * 100}%` }
+                                    })
+                                ),
+                                React.createElement('p', { className: "text-xs text-gray-400 mt-1" },
+                                    `${((recursos.diskUsado / hypervisor.diskTotal) * 100).toFixed(1)}% alocado`
+                                )
+                            )
+                        )
+                    ),
+
+                    // Controles
+                    React.createElement('div', { className: "flex gap-4 mb-6" },
+                        React.createElement('button', {
+                            onClick: () => setShowCreateModal(true),
+                            className: "bg-purple-600 hover:bg-purple-700 px-6 py-3 rounded-lg font-semibold flex items-center gap-2 transition-all"
+                        },
+                            React.createElement(PlusIcon, { className: "text-white" }),
+                            "Criar Nova VM"
+                        ),
+                        
+                        React.createElement('button', {
+                            onClick: () => setIsSimulating(!isSimulating),
+                            className: `${isSimulating ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'} px-6 py-3 rounded-lg font-semibold flex items-center gap-2 transition-all`
+                        },
+                            isSimulating ? React.createElement(StopIcon, { className: "text-white" }) : React.createElement(PlayIcon, { className: "text-white" }),
+                            isSimulating ? 'Parar Simulação' : 'Iniciar Simulação'
+                        )
+                    ),
+
+                    // Informações de Escalonamento
+                    vmsLigadas.length > 0 && React.createElement('div', { className: "bg-blue-900/30 border border-blue-500/30 rounded-lg p-4 mb-6" },
+                        React.createElement('h3', { className: "font-semibold mb-2 flex items-center gap-2" },
+                            React.createElement(AlertIcon, { className: "text-blue-400" }),
+                            "Escalonamento de CPU (Round Robin)"
+                        ),
+                        React.createElement('p', { className: "text-sm text-gray-300" },
+                            `${vmsLigadas.length} VM(s) ativa(s) compartilhando ${tempoTotalCPU} cores. Cada VM recebe fatias de tempo proporcionais aos seus recursos alocados.`
+                        ),
+                        React.createElement('div', { className: "mt-3 grid grid-cols-2 md:grid-cols-4 gap-2" },
+                            vmsLigadas.map(vm => 
+                                React.createElement('div', { key: vm.id, className: "bg-slate-800/50 rounded p-2 text-xs" },
+                                    React.createElement('div', { className: "font-semibold" }, vm.nome),
+                                    React.createElement('div', { className: "text-gray-400" },
+                                        `Quantum: ${((vm.cpu / tempoTotalCPU) * 100).toFixed(1)}%`
+                                    )
+                                )
+                            )
+                        )
+                    ),
+
+                    // Lista de VMs
+                    React.createElement('div', { className: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" },
+                        vms.length === 0 ? 
+                            React.createElement('div', { className: "col-span-full text-center py-12 text-gray-400" },
+                                React.createElement(ServerIcon, { size: 64, className: "mx-auto mb-4 opacity-50" }),
+                                React.createElement('p', { className: "text-xl" }, "Nenhuma VM criada ainda"),
+                                React.createElement('p', { className: "text-sm mt-2" }, 'Clique em "Criar Nova VM" para começar')
+                            ) :
+                            vms.map(vm => 
+                                React.createElement('div', { key: vm.id, className: "bg-slate-800/50 backdrop-blur rounded-xl p-5 border border-slate-700 hover:border-purple-500/50 transition-all" },
+                                    // Header da VM
+                                    React.createElement('div', { className: "flex items-start justify-between mb-4" },
+                                        React.createElement('div', null,
+                                            React.createElement('h3', { className: "text-xl font-bold flex items-center gap-2" },
+                                                React.createElement('span', { className: "text-xs bg-slate-700 px-2 py-1 rounded font-mono" }, getOSIcon(vm.os)),
+                                                vm.nome
+                                            ),
+                                            React.createElement('p', { className: "text-sm text-gray-400" }, vm.os)
+                                        ),
+                                        React.createElement('div', { className: `${getStatusColor(vm.status)} px-3 py-1 rounded-full text-xs font-semibold` },
+                                            vm.status
+                                        )
+                                    ),
+
+                                    // Recursos da VM
+                                    React.createElement('div', { className: "space-y-3 mb-4 text-sm" },
+                                        React.createElement('div', { className: "flex justify-between" },
+                                            React.createElement('span', { className: "text-gray-400" }, "CPU:"),
+                                            React.createElement('span', null, `${vm.cpu} cores`)
+                                        ),
+                                        React.createElement('div', { className: "flex justify-between" },
+                                            React.createElement('span', { className: "text-gray-400" }, "RAM:"),
+                                            React.createElement('span', null, `${vm.ram} GB`)
+                                        ),
+                                        React.createElement('div', { className: "flex justify-between" },
+                                            React.createElement('span', { className: "text-gray-400" }, "Disco:"),
+                                            React.createElement('span', null, `${vm.disk} GB`)
+                                        ),
+                                        vm.status === 'Ligada' && React.createElement(React.Fragment, null,
+                                            React.createElement('div', { className: "pt-2 border-t border-slate-700" },
+                                                React.createElement('div', { className: "flex justify-between mb-1" },
+                                                    React.createElement('span', { className: "text-gray-400" }, "Uso CPU:"),
+                                                    React.createElement('span', null, `${vm.cpuUsage.toFixed(1)}%`)
+                                                ),
+                                                React.createElement('div', { className: "w-full bg-slate-700 rounded-full h-2" },
+                                                    React.createElement('div', { 
+                                                        className: "bg-blue-500 h-full rounded-full transition-all",
+                                                        style: { width: `${vm.cpuUsage}%` }
+                                                    })
+                                                )
+                                            ),
+                                            React.createElement('div', null,
+                                                React.createElement('div', { className: "flex justify-between mb-1" },
+                                                    React.createElement('span', { className: "text-gray-400" }, "Uso RAM:"),
+                                                    React.createElement('span', null, `${vm.ramUsage.toFixed(1)}%`)
+                                                ),
+                                                React.createElement('div', { className: "w-full bg-slate-700 rounded-full h-2" },
+                                                    React.createElement('div', { 
+                                                        className: "bg-green-500 h-full rounded-full transition-all",
+                                                        style: { width: `${vm.ramUsage}%` }
+                                                    })
+                                                )
+                                            ),
+                                            React.createElement('div', { className: "flex justify-between text-xs" },
+                                                React.createElement('span', { className: "text-gray-400" }, "Uptime:"),
+                                                React.createElement('span', null, formatUptime(vm.uptime))
+                                            )
+                                        )
+                                    ),
+
+                                    // Controles da VM
+                                    React.createElement('div', { className: "flex gap-2" },
+                                        React.createElement('button', {
+                                            onClick: () => toggleVMStatus(vm.id),
+                                            className: `flex-1 ${vm.status === 'Desligada' ? 'bg-green-600 hover:bg-green-700' : 'bg-yellow-600 hover:bg-yellow-700'} py-2 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-1`
+                                        },
+                                            vm.status === 'Desligada' ? React.createElement(PlayIcon, { size: 16, className: "text-white" }) : React.createElement(PauseIcon, { size: 16, className: "text-white" }),
+                                            vm.status === 'Desligada' ? 'Ligar' : 'Pausar'
+                                        ),
+                                        
+                                        vm.status !== 'Desligada' && React.createElement('button', {
+                                            onClick: () => desligarVM(vm.id),
+                                            className: "bg-red-600 hover:bg-red-700 py-2 px-4 rounded-lg text-sm font-semibold transition-all"
+                                        },
+                                            React.createElement(StopIcon, { size: 16, className: "text-white" })
+                                        ),
+                                        
+                                        React.createElement('button', {
+                                            onClick: () => deletarVM(vm.id),
+                                            className: "bg-slate-700 hover:bg-slate-600 py-2 px-4 rounded-lg text-sm font-semibold transition-all"
+                                        },
+                                            React.createElement(TrashIcon, { size: 16, className: "text-white" })
+                                        )
+                                    )
+                                )
+                            )
+                    ),
+
+                    // Modal de Criação
+                    showCreateModal && React.createElement('div', { className: "fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50" },
+                        React.createElement('div', { className: "bg-slate-800 rounded-2xl p-8 max-w-md w-full border border-purple-500/30" },
+                            React.createElement('h2', { className: "text-2xl font-bold mb-6" }, "Criar Nova VM"),
+                            
+                            React.createElement('div', { className: "space-y-4" },
+                                React.createElement('div', null,
+                                    React.createElement('label', { className: "block text-sm font-semibold mb-2" }, "Nome da VM"),
+                                    React.createElement('input', {
+                                        type: "text",
+                                        value: newVM.nome,
+                                        onChange: (e) => setNewVM({...newVM, nome: e.target.value}),
+                                        className: "w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 focus:outline-none focus:border-purple-500 text-white",
+                                        placeholder: "ex: VM-Ubuntu-01"
+                                    })
+                                ),
+
+                                React.createElement('div', null,
+                                    React.createElement('label', { className: "block text-sm font-semibold mb-2" }, "Sistema Operacional"),
+                                    React.createElement('select', {
+                                        value: newVM.os,
+                                        onChange: (e) => setNewVM({...newVM, os: e.target.value}),
+                                        className: "w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-2 focus:outline-none focus:border-purple-500 text-white"
+                                    },
+                                        React.createElement('option', { value: "Linux" }, "Linux"),
+                                        React.createElement('option', { value: "Windows" }, "Windows"),
+                                        React.createElement('option', { value: "macOS" }, "macOS"),
+                                        React.createElement('option', { value: "FreeBSD" }, "FreeBSD")
+                                    )
+                                ),
+
+                                React.createElement('div', null,
+                                    React.createElement('label', { className: "block text-sm font-semibold mb-2" }, `CPU: ${newVM.cpu} cores`),
+                                    React.createElement('input', {
+                                        type: "range",
+                                        min: "1",
+                                        max: "8",
+                                        value: newVM.cpu,
+                                        onChange: (e) => setNewVM({...newVM, cpu: parseInt(e.target.value)}),
+                                        className: "w-full accent-purple-500"
+                                    })
+                                ),
+
+                                React.createElement('div', null,
+                                    React.createElement('label', { className: "block text-sm font-semibold mb-2" }, `RAM: ${newVM.ram} GB`),
+                                    React.createElement('input', {
+                                        type: "range",
+                                        min: "1",
+                                        max: "16",
+                                        value: newVM.ram,
+                                        onChange: (e) => setNewVM({...newVM, ram: parseInt(e.target.value)}),
+                                        className: "w-full accent-purple-500"
+                                    })
+                                ),
+
+                                React.createElement('div', null,
+                                    React.createElement('label', { className: "block text-sm font-semibold mb-2" }, `Disco: ${newVM.disk} GB`),
+                                    React.createElement('input', {
+                                        type: "range",
+                                        min: "10",
+                                        max: "200",
+                                        step: "10",
+                                        value: newVM.disk,
+                                        onChange: (e) => setNewVM({...newVM, disk: parseInt(e.target.value)}),
+                                        className: "w-full accent-purple-500"
+                                    })
+                                )
+                            ),
+
+                            React.createElement('div', { className: "flex gap-3 mt-6" },
+                                React.createElement('button', {
+                                    onClick: criarVM,
+                                    className: "flex-1 bg-purple-600 hover:bg-purple-700 py-3 rounded-lg font-semibold transition-all"
+                                }, "Criar VM"),
+                                React.createElement('button', {
+                                    onClick: () => setShowCreateModal(false),
+                                    className: "flex-1 bg-slate-700 hover:bg-slate-600 py-3 rounded-lg font-semibold transition-all"
+                                }, "Cancelar")
+                            )
+                        )
+                    ),
+
+                    // Notificações
+                    notification && React.createElement('div', { 
+                        className: `fixed top-4 right-4 p-4 rounded-lg z-50 ${notification.type === 'success' ? 'bg-green-600' : 'bg-red-600'} shadow-lg`
+                    }, notification.message),
+
+                    // Modal de Confirmação de Deleção
+                    showDeleteConfirm && React.createElement('div', { className: "fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50" },
+                        React.createElement('div', { className: "bg-slate-800 rounded-2xl p-6 max-w-sm w-full border border-red-500/30" },
+                            React.createElement('h3', { className: "text-xl font-bold mb-4" }, "Confirmar Deleção"),
+                            React.createElement('p', { className: "text-gray-300 mb-6" }, "Tem certeza que deseja deletar esta VM?"),
+                            React.createElement('div', { className: "flex gap-3" },
+                                React.createElement('button', {
+                                    onClick: confirmarDelecao,
+                                    className: "flex-1 bg-red-600 hover:bg-red-700 py-2 rounded-lg font-semibold transition-all"
+                                }, "Deletar"),
+                                React.createElement('button', {
+                                    onClick: () => setShowDeleteConfirm(null),
+                                    className: "flex-1 bg-slate-700 hover:bg-slate-600 py-2 rounded-lg font-semibold transition-all"
+                                }, "Cancelar")
+                            )
+                        )
+                    )
+                )
+            );
+        };
+
+        // Renderizar o componente
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(React.createElement(HypervisorSimulator));
+    </script>
+</body>
+</html>
